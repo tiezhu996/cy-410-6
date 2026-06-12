@@ -9,6 +9,29 @@ from src.models.fields import STANDARD_FIELDS
 from src.store.database import connect, init_db
 
 
+def _parse_where(where: list[str]) -> tuple[list[str], list[Any]]:
+    clauses: list[str] = []
+    params: list[Any] = []
+    for expression in where:
+        if ">=" in expression:
+            field, value = expression.split(">=", 1)
+            field = field.strip()
+            if field not in STANDARD_FIELDS:
+                raise ValueError(f"未知查询字段: {field}")
+            clauses.append(f"{field} >= ?")
+            params.append(value.strip())
+        elif "=" in expression:
+            field, value = expression.split("=", 1)
+            field = field.strip()
+            if field not in STANDARD_FIELDS:
+                raise ValueError(f"未知查询字段: {field}")
+            clauses.append(f"{field} = ?")
+            params.append(value.strip())
+        else:
+            raise ValueError(f"不支持的查询条件: {expression}")
+    return clauses, params
+
+
 class HeritageRepository:
     def __init__(self, db_path: str):
         self.db_path = db_path
@@ -31,18 +54,7 @@ class HeritageRepository:
         sql = "SELECT * FROM items"
         params: list[Any] = []
         if where:
-            clauses = []
-            for expression in where:
-                if ">=" in expression:
-                    field, value = expression.split(">=", 1)
-                    clauses.append(f"{field.strip()} >= ?")
-                    params.append(value.strip())
-                elif "=" in expression:
-                    field, value = expression.split("=", 1)
-                    clauses.append(f"{field.strip()} = ?")
-                    params.append(value.strip())
-                else:
-                    raise ValueError(f"不支持的查询条件: {expression}")
+            clauses, params = _parse_where(where)
             sql += " WHERE " + " AND ".join(clauses)
         if order_by:
             sql += f" ORDER BY {order_by}"
@@ -89,6 +101,9 @@ class HeritageRepository:
     def batch_update(self, where: list[str] | None, updates: dict[str, Any]) -> int:
         if not updates:
             return 0
+        for field in updates.keys():
+            if field not in STANDARD_FIELDS:
+                raise ValueError(f"未知更新字段: {field}")
         sql = "UPDATE items SET "
         params: list[Any] = []
         assignments = []
@@ -98,19 +113,9 @@ class HeritageRepository:
         assignments.append("updated_at = CURRENT_TIMESTAMP")
         sql += ", ".join(assignments)
         if where:
-            clauses = []
-            for expression in where:
-                if ">=" in expression:
-                    field, value = expression.split(">=", 1)
-                    clauses.append(f"{field.strip()} >= ?")
-                    params.append(value.strip())
-                elif "=" in expression:
-                    field, value = expression.split("=", 1)
-                    clauses.append(f"{field.strip()} = ?")
-                    params.append(value.strip())
-                else:
-                    raise ValueError(f"不支持的查询条件: {expression}")
+            clauses, where_params = _parse_where(where)
             sql += " WHERE " + " AND ".join(clauses)
+            params.extend(where_params)
         with connect(self.db_path) as conn:
             before = conn.total_changes
             conn.execute(sql, params)

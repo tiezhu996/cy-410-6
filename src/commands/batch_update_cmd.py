@@ -14,6 +14,17 @@ from src.utils.formatters import print_table
 def batch_update(db: str, where_: tuple[str, ...], set_: tuple[str, ...], yes: bool, limit: int) -> None:
     repo = HeritageRepository(db)
 
+    for expression in where_:
+        if ">=" in expression:
+            field, _ = expression.split(">=", 1)
+        elif "=" in expression:
+            field, _ = expression.split("=", 1)
+        else:
+            raise click.BadParameter(f"查询条件格式错误: {expression}，应为 field=value 或 field>=value")
+        field = field.strip()
+        if field not in STANDARD_FIELDS:
+            raise click.BadParameter(f"未知查询字段: {field}，可用字段: {', '.join(STANDARD_FIELDS)}")
+
     updates: dict[str, str] = {}
     for assignment in set_:
         if "=" not in assignment:
