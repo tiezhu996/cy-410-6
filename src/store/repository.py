@@ -85,3 +85,33 @@ class HeritageRepository:
         with connect(self.db_path) as conn:
             cursor = conn.execute(sql)
             return cursor.fetchall() if cursor.description else []
+
+    def batch_update(self, where: list[str] | None, updates: dict[str, Any]) -> int:
+        if not updates:
+            return 0
+        sql = "UPDATE items SET "
+        params: list[Any] = []
+        assignments = []
+        for field, value in updates.items():
+            assignments.append(f"{field} = ?")
+            params.append(value)
+        assignments.append("updated_at = CURRENT_TIMESTAMP")
+        sql += ", ".join(assignments)
+        if where:
+            clauses = []
+            for expression in where:
+                if ">=" in expression:
+                    field, value = expression.split(">=", 1)
+                    clauses.append(f"{field.strip()} >= ?")
+                    params.append(value.strip())
+                elif "=" in expression:
+                    field, value = expression.split("=", 1)
+                    clauses.append(f"{field.strip()} = ?")
+                    params.append(value.strip())
+                else:
+                    raise ValueError(f"不支持的查询条件: {expression}")
+            sql += " WHERE " + " AND ".join(clauses)
+        with connect(self.db_path) as conn:
+            before = conn.total_changes
+            conn.execute(sql, params)
+            return conn.total_changes - before

@@ -7,6 +7,7 @@ from src.commands.import_cmd import import_data
 from src.commands.query_cmd import query
 from src.commands.report_cmd import report
 from src.commands.stats_cmd import stats
+from src.commands.batch_update_cmd import batch_update
 
 
 @click.group(help="非遗项目普查数据处理器")
@@ -21,3 +22,4 @@ cli.add_command(report)
 cli.add_command(export)
 cli.add_command(query)
 cli.add_command(db)
+cli.add_command(batch_update)
